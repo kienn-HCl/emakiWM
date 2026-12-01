@@ -1,8 +1,8 @@
 //! 名前付きパイプ IPC サーバ (FR-7.3, FR-7.4)。
 //!
 //! プロトコル: クライアントがテキスト 1 行のコマンド (CLI 引数と同じ構文) を送り、
-//! サーバが JSON 1 行で応答して切断する。`state` のみ Core スレッドへの
-//! 問い合わせ (WmEvent::Query) になり、それ以外はコマンドの投函のみ。
+//! サーバが JSON 1 行で応答して切断する。`state` と `windows` は Core スレッドへの
+//! 問い合わせ (WmEvent::Query / QueryWindows) になり、それ以外はコマンドの投函のみ。
 //! `subscribe` は接続を維持し、状態が変わるたびに JSON を 1 行ずつ配信する
 //! (FR-7.4、Zebar 等のステータスバー向け)。
 //! 購読中も他クライアントを受け付けるため、接続ごとにスレッドを立てる。
@@ -108,9 +108,14 @@ fn subscribe_loop(pipe: HANDLE, tx: &Sender<WmEvent>) {
 }
 
 fn handle(cmd: &str, tx: &Sender<WmEvent>) -> String {
-    if cmd == "state" {
+    let query: Option<fn(Sender<String>) -> WmEvent> = match cmd {
+        "state" => Some(WmEvent::Query),
+        "windows" => Some(WmEvent::QueryWindows),
+        _ => None,
+    };
+    if let Some(query) = query {
         let (rtx, rrx) = mpsc::channel();
-        if tx.send(WmEvent::Query(rtx)).is_err() {
+        if tx.send(query(rtx)).is_err() {
             return r#"{"error":"wm is shutting down"}"#.into();
         }
         return rrx

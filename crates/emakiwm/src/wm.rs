@@ -45,6 +45,7 @@ use emakiwm_core::anim::{ease_out_cubic, lerp_rect};
 use emakiwm_core::filter::Decision;
 use emakiwm_core::layout::{FocusDir, Rect, WindowId};
 use emakiwm_core::state::{FloatGone, Monitor, MonitorGeom, State};
+use emakiwm_core::switcher::{self, Place};
 use windows::core::BOOL;
 use windows::Win32::Foundation::{
     GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, POINT, RECT, WPARAM,
@@ -370,7 +371,7 @@ impl Runtime {
     /// イベント 1 件ぶんの状態遷移と Win32 副作用。前面化・再配置は `after_event` が行う。
     fn handle_event(&mut self, ev: WmEvent) -> ControlFlow<(), Outcome> {
         match &ev {
-            WmEvent::Query(_) | WmEvent::Subscribe(_) => {}
+            WmEvent::Query(_) | WmEvent::QueryWindows(_) | WmEvent::Subscribe(_) => {}
             e => tracing::debug!("event: {e:?}"),
         }
         let mut resnap = false;
@@ -510,6 +511,21 @@ impl Runtime {
                 self.ov.click(&mut self.state, x, y, self.cfg.anim);
                 None
             }
+            WmEvent::OverviewKey(key) => {
+                self.ov.key(&mut self.state, key, self.cfg.anim);
+                None
+            }
+            WmEvent::FocusWindow(h) => {
+                let id = WindowId(h);
+                if switcher::select(&mut self.state, id) {
+                    // Overview 中なら閉じ、閉じ終わりにこの窓へフォーカスする
+                    self.ov.close(self.cfg.anim);
+                    Some(id)
+                } else {
+                    tracing::debug!("focus-window {h:#x}: 管理中の窓ではありません");
+                    None
+                }
+            }
             WmEvent::Reload => {
                 self.on_reload();
                 None
@@ -535,6 +551,10 @@ impl Runtime {
             }
             WmEvent::Query(reply) => {
                 let _ = reply.send(state_json(&self.state, self.ov.is_open()));
+                None
+            }
+            WmEvent::QueryWindows(reply) => {
+                let _ = reply.send(windows_json(&self.state));
                 None
             }
             WmEvent::Subscribe(s) => {
@@ -1198,6 +1218,40 @@ fn close_target(state: &State) -> Option<isize> {
 }
 
 /// IPC `state` 応答の JSON (FR-7.3)。マルチモニター情報を含む。
+/// IPC `windows` の応答: 管理中の窓を画面上の並び順で並べた一覧
+/// (外部ランチャーからのウィンドウ切替用)。フロート窓は見えているものだけ。
+fn windows_json(state: &State) -> String {
+    let focused = state.highlighted();
+    let list: Vec<_> = switcher::windows_in_order(state)
+        .into_iter()
+        .filter(|e| e.place != Place::Float || crate::ovctl::shown(e.id))
+        .map(|e| {
+            let h = HWND(e.id.0 as _);
+            let mut v = serde_json::json!({
+                "hwnd": e.id.0,
+                "title": scan::window_title(h),
+                "exe": scan::window_exe(h),
+                "focused": Some(e.id) == focused,
+                "floating": e.place == Place::Float,
+            });
+            if let Place::Tile {
+                monitor,
+                workspace,
+                column,
+                tile,
+            } = e.place
+            {
+                v["monitor"] = monitor.into();
+                v["workspace"] = workspace.into();
+                v["column"] = column.into();
+                v["tile"] = tile.into();
+            }
+            v
+        })
+        .collect();
+    serde_json::json!({ "windows": list }).to_string()
+}
+
 fn state_json(state: &State, overview: bool) -> String {
     let monitors = &state.monitors;
     let active_monitor = state.active_monitor;

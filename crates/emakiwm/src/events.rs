@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock};
 use emakiwm_core::keybind::MOD_MUHENKAN;
 use emakiwm_core::layout::FocusDir;
 use emakiwm_core::modkey::{KeyAction, ModKeyTracker, VK_NONCONVERT};
+use emakiwm_core::switcher::Key;
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -23,13 +24,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetAncestor, GetMessageTime,
-    GetMessageW, PostThreadMessageW, RegisterClassW, SetWindowsHookExW, EVENT_OBJECT_CLOAKED,
-    EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED,
-    EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART,
-    EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, GA_ROOT, KBDLLHOOKSTRUCT, LLKHF_EXTENDED,
-    MSG, MSLLHOOKSTRUCT, OBJID_WINDOW, WH_KEYBOARD_LL, WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE, WM_HOTKEY, WM_INPUT, WM_KEYDOWN, WM_KEYUP,
-    WM_MOUSEWHEEL, WM_SETTINGCHANGE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_POPUP,
+    GetMessageW, PostThreadMessageW, RegisterClassW, SetWindowsHookExW, TranslateMessage,
+    EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_SHOW,
+    EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+    EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, GA_ROOT,
+    KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG, MSLLHOOKSTRUCT, OBJID_WINDOW, WH_KEYBOARD_LL,
+    WH_MOUSE_LL, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_DISPLAYCHANGE,
+    WM_HOTKEY, WM_INPUT, WM_KEYDOWN, WM_KEYUP, WM_MOUSEWHEEL, WM_SETTINGCHANGE, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WNDCLASSW, WS_POPUP,
 };
 
 use crate::touchpad::GestureBinds;
@@ -89,8 +91,10 @@ pub enum WmEvent {
     MoveToMonitor(bool),
     /// Overview (全ワークスペースの縮小一覧) の開閉トグル (FR-4.11)
     ToggleOverview,
-    /// Overview を閉じる要求 (Overview ウィンドウでの Esc / Enter)
+    /// Overview を閉じる要求 (Overview ウィンドウでの Enter)
     OverviewClose,
+    /// Overview の検索欄への入力 (文字・Backspace・候補の移動・Esc)
+    OverviewKey(Key),
     /// Overview ウィンドウ上のクリック (スクリーン座標)
     OverviewClick(i32, i32),
     /// 設定ファイルの再読込 (FR-7.2)
@@ -100,6 +104,10 @@ pub enum WmEvent {
     WorkAreaChanged,
     /// IPC: 状態の JSON を返信チャネルへ送る (FR-7.3)
     Query(Sender<String>),
+    /// IPC: 管理中の窓の一覧 (タイトル・exe 名・置き場所) の JSON を返信チャネルへ送る
+    QueryWindows(Sender<String>),
+    /// 指定の窓へフォーカスする ("focus-window <hwnd>")。管理外の窓なら何もしない
+    FocusWindow(u64),
     /// IPC: 状態変化の購読を登録する (FR-7.4)。登録時と変化時に JSON を送る
     Subscribe(Sender<String>),
     /// Ctrl+C / Alt+Shift+E による終了要求
@@ -155,15 +163,38 @@ pub fn parse_command(s: &str) -> Option<WmEvent> {
         ("move-to-monitor", "right") => WmEvent::MoveToMonitor(true),
         ("move-to-monitor", "left") => WmEvent::MoveToMonitor(false),
         ("toggle-overview", "") => WmEvent::ToggleOverview,
+        ("focus-window", h) => WmEvent::FocusWindow(parse_hwnd(h)?),
         ("reload", "") => WmEvent::Reload,
         ("quit", "") => WmEvent::Shutdown,
         _ => return None,
     })
 }
 
+/// hwnd の表記 (10 進、または 0x 付き 16 進) を読む。0 は無効。
+fn parse_hwnd(s: &str) -> Option<u64> {
+    let v = match s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        Some(hex) => u64::from_str_radix(hex, 16).ok()?,
+        None => s.parse().ok()?,
+    };
+    (v != 0).then_some(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focus_window_accepts_decimal_and_hex() {
+        for (cmd, want) in [("focus-window 4660", 4660), ("focus-window 0x1234", 0x1234)] {
+            match parse_command(cmd) {
+                Some(WmEvent::FocusWindow(h)) => assert_eq!(h, want),
+                other => panic!("{cmd}: unexpected: {other:?}"),
+            }
+        }
+        assert!(parse_command("focus-window").is_none());
+        assert!(parse_command("focus-window 0").is_none());
+        assert!(parse_command("focus-window zz").is_none());
+    }
 
     #[test]
     fn spawn_keeps_full_command_line() {
@@ -430,6 +461,8 @@ pub fn spawn_hook_thread(tx: Sender<WmEvent>, binds: InputBinds) {
                 }
                 continue;
             }
+            // Overview の検索欄が WM_CHAR を受け取れるよう、キー入力を文字へ変換する
+            let _ = TranslateMessage(&msg);
             let _ = DispatchMessageW(&msg);
         }
     });

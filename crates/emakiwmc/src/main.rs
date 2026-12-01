@@ -7,6 +7,8 @@ usage: emakiwmc <command>
 
 commands:
   state                       状態を JSON で取得
+  windows                     管理中の窓の一覧 (hwnd・タイトル・exe 名・置き場所) を JSON で取得
+  focus-window <hwnd>         指定の窓へフォーカス (hwnd は 10 進または 0x 付き 16 進)
   subscribe                   状態変化を 1 行 1 JSON で購読し続ける (Ctrl+C で終了)
   focus left|right|down|up    フォーカス移動
   move-column left|right      Column の並べ替え

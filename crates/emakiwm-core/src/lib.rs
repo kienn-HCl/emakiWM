@@ -14,3 +14,4 @@ pub mod modkey;
 pub mod origin;
 pub mod overview;
 pub mod state;
+pub mod switcher;

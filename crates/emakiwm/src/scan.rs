@@ -120,6 +120,17 @@ pub fn window_title(hwnd: HWND) -> String {
     String::from_utf16_lossy(&buf[..len.max(0) as usize])
 }
 
+/// ウィンドウを所有するプロセスの exe ファイル名 (ウィンドウ切替の検索・IPC の windows 用)。
+/// 取得できなければ空文字列。
+pub fn window_exe(hwnd: HWND) -> String {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if pid == 0 {
+        return String::new();
+    }
+    inspect_process(pid).0.unwrap_or_default()
+}
+
 /// 1 つの HWND から WindowInfo と付帯情報を収集する。
 /// 個々の API の失敗はデフォルト値で吸収する (FR-2.3: クラッシュ禁止)。
 pub fn inspect(hwnd: HWND, rules: &[Rule]) -> ScanEntry {
