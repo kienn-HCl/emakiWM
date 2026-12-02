@@ -110,6 +110,22 @@ mod = "muhenkan"            # デフォルトの Alt+... を 無変換+... に
 - 無変換を使うバインドがあるときだけ、低レベルキーボードフック (`WH_KEYBOARD_LL`) を登録します。使わない設定ではフックは入りません
 - `mouse_scroll_focus` (Alt+ホイール) は引き続き Alt 固定です
 
+### ワークスペースの番号指定
+
+`workspace <n>` でアクティブなモニターの n 番目のワークスペースへ、`workspace <n> <monitor>` で指定したモニターの n 番目のワークスペースへ移ります (そのモニターがアクティブになる)。キーバインド・ジェスチャ・`emakiwmc` のどこでも同じ書き方です。
+
+```toml
+[keybinds]
+"$mod+1" = "workspace 1"
+"$mod+2" = "workspace 2"
+"$mod+3" = "workspace 3"
+```
+
+- 番号は **1 始まり** です。モニターはモニターの並び (左→右) の 1 始まりの番号です。`state` の JSON の `active_workspace`・`monitors` の添字は 0 始まりなので、JSON の値に 1 を足したものを指定してください
+- ワークスペースは中身があるものと末尾の空 1 つだけなので、それより大きい番号は末尾の空ワークスペースへ移ります
+- 存在しないモニター番号は何もしません (`emakiwmc` ではエラーが返ります)。`0` や数字以外の番号は不正なコマンドです
+- Overview を開いている間も使えます
+
 ### タッチパッドジェスチャ
 
 Precision Touchpad の 3 本指スワイプに任意のコマンドを割り当てられます:
@@ -132,6 +148,8 @@ IPC 操作用の CLI ツールです。[Releases](../../releases) から単体�
 emakiwmc state      # 状態を JSON で取得
 emakiwmc windows    # 管理中のウィンドウ一覧 (hwnd・タイトル・exe 名・置き場所) を JSON で取得
 emakiwmc focus-window 0x1a2b  # 指定のウィンドウへフォーカス (外部ランチャーからのウィンドウ切替用)
+emakiwmc workspace 3   # アクティブなモニターの 3 番目のワークスペースへ
+emakiwmc workspace 1 2 # 2 番目のモニターの 1 番目のワークスペースへ (ステータスバーのクリック用)
 emakiwmc reload     # 設定を再読み込み
 emakiwmc quit       # WM 終了
 emakiwmc spawn wt   # アプリを起動

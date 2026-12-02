@@ -14,6 +14,7 @@ commands:
   move-column left|right      Column の並べ替え
   move-window down|up         ウィンドウをワークスペースへ移動
   workspace down|up           ワークスペース切替
+  workspace <n> [<monitor>]   n 番目のワークスペースへ (1 始まり。monitor 省略時はアクティブなモニター)
   scroll left|right           Viewport のスクロール
   expel | consume             Tile の押し出し / 取り込み
   cycle-width | maximize | fullscreen

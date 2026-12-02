@@ -428,6 +428,28 @@ impl Runtime {
                 None
             }
             WmEvent::SwitchWorkspace(down) => self.state.switch_workspace(down),
+            WmEvent::SwitchWorkspaceTo {
+                index,
+                monitor,
+                reply,
+            } => {
+                let n = self.state.monitors.len();
+                let bad = monitor.filter(|&m| m >= n);
+                if let Some(reply) = reply {
+                    let resp = match bad {
+                        Some(m) => serde_json::json!({
+                            "error": format!("no such monitor: {} (1..={n})", m + 1)
+                        }),
+                        None => serde_json::json!({ "ok": true }),
+                    };
+                    let _ = reply.send(resp.to_string());
+                }
+                if bad.is_some() {
+                    None
+                } else {
+                    self.state.switch_workspace_to(monitor, index)
+                }
+            }
             WmEvent::CycleWidth => {
                 self.state.cycle_width();
                 None

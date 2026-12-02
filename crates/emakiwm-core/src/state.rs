@@ -390,6 +390,17 @@ impl State {
         self.focused
     }
 
+    /// 番号指定のワークスペース切替 (`workspace <n> [<monitor>]`、FR-5.4)。
+    /// `mi` / `ws` は 0 始まり。`mi` が None ならアクティブなモニター。
+    /// 末尾の空 Workspace より先の番号は末尾の空へ丸める (動的モデルでは
+    /// 「まだない番号」= 次に作られる空 Workspace とみなす)。
+    /// モニターが範囲外なら何もせず None。戻り値は前面化すべきウィンドウ。
+    pub fn switch_workspace_to(&mut self, mi: Option<usize>, ws: usize) -> Option<WindowId> {
+        let mi = mi.unwrap_or(self.active_monitor);
+        let last = self.monitors.get(mi)?.stack.strips.len() - 1;
+        self.activate_workspace(mi, ws.min(last))
+    }
+
     /// toggle-floating でフロート化されているか。
     pub fn is_floating(&self, id: WindowId) -> bool {
         self.floating.contains(&id)
@@ -1667,5 +1678,26 @@ mod overview_tests {
         assert_eq!(s.activate_workspace(0, 99), None);
         assert_eq!(s.activate_workspace(5, 0), None);
         assert_eq!(s.active_monitor, 1);
+    }
+
+    #[test]
+    fn switch_workspace_to_jumps_and_clamps() {
+        // モニター 0: ws0 = {1, 2}, ws1 = {3}, ws2 = 空 / モニター 1: ws0 = {4}, ws1 = 空
+        let mut s = setup();
+        // アクティブなモニターで一度に移る
+        assert_eq!(s.switch_workspace_to(None, 1), Some(WindowId(3)));
+        assert_eq!(s.monitors[0].stack.active, 1);
+        // 末尾の空より先は末尾の空へ丸める
+        assert_eq!(s.switch_workspace_to(None, 9), None);
+        assert_eq!(s.monitors[0].stack.active, 2);
+        assert_eq!(s.monitors[0].stack.strips.len(), 3);
+        // モニター指定はそのモニターをアクティブにする
+        assert_eq!(s.switch_workspace_to(Some(1), 0), Some(WindowId(4)));
+        assert_eq!(s.active_monitor, 1);
+        assert_eq!(s.focused, Some(WindowId(4)));
+        // 範囲外のモニターは何もしない
+        assert_eq!(s.switch_workspace_to(Some(2), 0), None);
+        assert_eq!(s.active_monitor, 1);
+        assert_eq!(s.focused, Some(WindowId(4)));
     }
 }

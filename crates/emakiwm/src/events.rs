@@ -66,6 +66,14 @@ pub enum WmEvent {
     MoveToWorkspace(bool),
     /// Alt+U/I: ワークスペース切替 (FR-5.4)。true = 下
     SwitchWorkspace(bool),
+    /// 番号指定のワークスペース切替 ("workspace <n> [<monitor>]"、FR-5.4)。
+    /// index / monitor は 0 始まり (コマンドの 1 始まりから変換済み)。monitor が
+    /// None ならアクティブなモニター。reply があれば結果の JSON を返す (IPC 用)
+    SwitchWorkspaceTo {
+        index: usize,
+        monitor: Option<usize>,
+        reply: Option<Sender<String>>,
+    },
     /// Alt+R: Column 幅プリセットのサイクル (FR-3.4)
     CycleWidth,
     /// Alt+F: maximize-column トグル (FR-4.6)
@@ -147,6 +155,21 @@ pub fn parse_command(s: &str) -> Option<WmEvent> {
         ("move-window", "up") => WmEvent::MoveToWorkspace(false),
         ("workspace", "down") => WmEvent::SwitchWorkspace(true),
         ("workspace", "up") => WmEvent::SwitchWorkspace(false),
+        ("workspace", n) => {
+            let index = parse_ordinal(n)?;
+            let monitor = match it.next() {
+                Some(m) => Some(parse_ordinal(m)?),
+                None => None,
+            };
+            if it.next().is_some() {
+                return None;
+            }
+            WmEvent::SwitchWorkspaceTo {
+                index,
+                monitor,
+                reply: None,
+            }
+        }
         ("scroll", "left") => WmEvent::Scroll(false),
         ("scroll", "right") => WmEvent::Scroll(true),
         ("expel", "") => WmEvent::Expel,
@@ -168,6 +191,11 @@ pub fn parse_command(s: &str) -> Option<WmEvent> {
         ("quit", "") => WmEvent::Shutdown,
         _ => return None,
     })
+}
+
+/// 1 始まりの番号を 0 始まりの添字にする。0・数字以外は無効。
+fn parse_ordinal(s: &str) -> Option<usize> {
+    s.parse::<usize>().ok()?.checked_sub(1)
 }
 
 /// hwnd の表記 (10 進、または 0x 付き 16 進) を読む。0 は無効。
@@ -194,6 +222,41 @@ mod tests {
         assert!(parse_command("focus-window").is_none());
         assert!(parse_command("focus-window 0").is_none());
         assert!(parse_command("focus-window zz").is_none());
+    }
+
+    #[test]
+    fn workspace_accepts_one_based_index_and_monitor() {
+        for (cmd, want_index, want_monitor) in [
+            ("workspace 1", 0, None),
+            ("workspace 3", 2, None),
+            ("workspace 2 1", 1, Some(0)),
+            ("workspace  4   2", 3, Some(1)),
+        ] {
+            match parse_command(cmd) {
+                Some(WmEvent::SwitchWorkspaceTo {
+                    index,
+                    monitor,
+                    reply: None,
+                }) => assert_eq!((index, monitor), (want_index, want_monitor), "{cmd}"),
+                other => panic!("{cmd}: unexpected: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            parse_command("workspace down"),
+            Some(WmEvent::SwitchWorkspace(true))
+        ));
+        for bad in [
+            "workspace",
+            "workspace 0",
+            "workspace -1",
+            "workspace 1 0",
+            "workspace 1 x",
+            "workspace 1 2 3",
+            "workspace 1.5",
+            "workspace first",
+        ] {
+            assert!(parse_command(bad).is_none(), "{bad}");
+        }
     }
 
     #[test]

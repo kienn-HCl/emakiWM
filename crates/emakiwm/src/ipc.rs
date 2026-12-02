@@ -123,6 +123,24 @@ fn handle(cmd: &str, tx: &Sender<WmEvent>) -> String {
             .unwrap_or_else(|_| r#"{"error":"timeout"}"#.into());
     }
     match parse_command(cmd) {
+        // モニター番号の範囲は Core の状態でしか判定できないので、結果を待って返す
+        Some(WmEvent::SwitchWorkspaceTo {
+            index,
+            monitor: Some(monitor),
+            ..
+        }) => {
+            let (rtx, rrx) = mpsc::channel();
+            let ev = WmEvent::SwitchWorkspaceTo {
+                index,
+                monitor: Some(monitor),
+                reply: Some(rtx),
+            };
+            if tx.send(ev).is_err() {
+                return r#"{"error":"wm is shutting down"}"#.into();
+            }
+            rrx.recv_timeout(Duration::from_secs(2))
+                .unwrap_or_else(|_| r#"{"error":"timeout"}"#.into())
+        }
         Some(ev) => {
             let _ = tx.send(ev);
             r#"{"ok":true}"#.into()

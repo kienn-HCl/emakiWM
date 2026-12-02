@@ -133,6 +133,7 @@ default_width_ratio = 0.5
 #   move-column left|right      Column の並べ替え
 #   move-window down|up         ウィンドウを下/上のワークスペースへ移動
 #   workspace down|up           ワークスペース切替
+#   workspace <n> [<monitor>]   n 番目のワークスペースへ (1 始まり。monitor はモニター番号、省略時はアクティブなモニター)
 #   scroll left|right           Viewport を 1 Column ぶんスクロール
 #   consume                     右隣の Tile を取り込んで縦スタック化
 #   expel                       Tile を右隣へ押し出して独立させる

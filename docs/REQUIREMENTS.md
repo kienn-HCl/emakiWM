@@ -104,6 +104,7 @@ komorebi / GlazeWM と同様に **外部プロセスから既存ウィンドウ�
   - 末尾に常に空の Workspace が 1 つあり、空になった中間 Workspace は自動消滅する
   - Alt+Shift+J/K でフォーカスウィンドウを下/上の Workspace へ移動 (フォーカス追従、下端では動的作成)
   - Alt+U/I で Workspace 切替。切替・移動は縦スライドのアニメーション
+  - `workspace <n> [<monitor>]` で番号を指定して直接切り替える (キーバインド・ジェスチャ・IPC 共通)。番号・モニターとも 1 始まり (状態 JSON の添字 + 1)。モニターはモニター並び (左→右) の番号で、指定するとそのモニターをアクティブにする。末尾の空より大きい番号は末尾の空へ移る。存在しないモニターは何もしない (IPC はエラーを返す)。切替は縦スライドで目的の Workspace へ一度に移る。Overview 中も有効
 
 ### FR-6 入力・操作系
 - FR-6.1 グローバルホットキーは原則 `RegisterHotKey` で登録する。低レベルフック (`WH_KEYBOARD_LL` / `WH_MOUSE_LL`) は AV 誤検知・遅延リスクがあるため、必要なときだけ登録する: キーボードフックは無変換を含むバインドがあるとき (または `mouse_scroll_focus`)、マウスフックは `mouse_scroll_focus` のときのみ
@@ -120,7 +121,7 @@ komorebi / GlazeWM と同様に **外部プロセスから既存ウィンドウ�
 ### FR-7 設定・IPC
 - FR-7.1 設定ファイル: TOML。場所は `%USERPROFILE%\.config\emakiwm\config.toml`
 - FR-7.2 設定ファイルのホットリロード (リロードコマンド)。キーバインド・ジェスチャも再起動なしで反映する
-- FR-7.3 名前付きパイプによる IPC サーバーを持ち、CLI (`emakiwmc`) から全操作・状態取得 (JSON) ができる。外部ランチャー向けに、管理中の窓の一覧 (`windows`: hwnd・タイトル・exe 名・置き場所) と、hwnd を指定したフォーカス (`focus-window <hwnd>`。Overview 中なら閉じる) を持つ
+- FR-7.3 名前付きパイプによる IPC サーバーを持ち、CLI (`emakiwmc`) から全操作・状態取得 (JSON) ができる。外部ランチャー向けに、管理中の窓の一覧 (`windows`: hwnd・タイトル・exe 名・置き場所) と、hwnd を指定したフォーカス (`focus-window <hwnd>`。Overview 中なら閉じる) を持つ。ステータスバーからの操作向けに、番号指定のワークスペース切替 (`workspace <n> [<monitor>]`、FR-5.4) を持つ
 - FR-7.4 状態取得 API はステータスバー連携 (Zebar / yasb 等) を想定した購読 (subscribe) モードを持つ
 - FR-7.5 webview 系バー (Zebar) 向けに WebSocket (`ws_port`、localhost のみ) でも購読と同じ state JSON を配信する。ブラウザ上の外部サイトから読まれないよう Origin がループバック以外の http(s) の接続は拒否する。サンプルウィジェットを examples/zebar/ に同梱
 

@@ -260,6 +260,18 @@ Viewport 外の Column を退避させるとき、タイルの `Rect` はサイ�
 追従させる。アクティブな `Strip` が空で消滅した場合は次の位置（末尾の空）
 へ落とす。
 
+### 番号指定のワークスペース切替（FR-5.4）
+
+`workspace <n> [<monitor>]` は `State::switch_workspace_to` → `activate_workspace`
+(Overview の行クリックと同じ) で、active を直接書き換える。中間を経由しないので
+アニメーションは目的の Workspace への 1 回の縦スライドになる。
+
+- 番号は末尾の空へ丸める。動的モデルでは「まだない番号」= 次に作られる空 Workspace
+  なので、エラーにはしない (`workspace 9` を連打しても空の Workspace は増えない)
+- モニターの範囲はコマンド解析時には分からない (状態依存)。IPC はモニター指定ありの
+  ときだけ `WmEvent::SwitchWorkspaceTo` に返信チャネルを付けて Core の判定を待ち、
+  範囲外なら `{"error":...}` を返す。キーバインド経由では何もしない
+
 ### Alt+J/K のワークスペース切替フォールバック（FR-4.1）
 
 Column 内の上下端（または `neighbor` が `None`）に当たった場合、
