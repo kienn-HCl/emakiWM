@@ -32,6 +32,8 @@ mod restore;
 #[cfg(windows)]
 mod scan;
 #[cfg(windows)]
+mod spawn;
+#[cfg(windows)]
 mod touchpad;
 #[cfg(windows)]
 mod tray;

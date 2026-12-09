@@ -57,11 +57,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Threading::{AttachThreadInput, CreateMutexW, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::{
     BeginDeferWindowPos, DeferWindowPos, EndDeferWindowPos, GetForegroundWindow, GetWindowRect,
     GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW,
-    SetForegroundWindow, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWDEFAULT, WM_CLOSE,
+    SetForegroundWindow, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER, WM_CLOSE,
 };
 
 use crate::cloak::{
@@ -277,7 +276,7 @@ impl Runtime {
         persist_restore_rects();
 
         for cmd in &cfg.startup {
-            shell_spawn(cmd);
+            crate::spawn::spawn(cmd);
         }
 
         state.set_initial_focus(WindowId(unsafe { GetForegroundWindow() }.0 as u64));
@@ -487,7 +486,7 @@ impl Runtime {
                 None
             }
             WmEvent::Spawn(cmd) => {
-                shell_spawn(&cmd);
+                crate::spawn::spawn(&cmd);
                 None
             }
             WmEvent::ToggleFloating => self.on_toggle_floating(),
@@ -1544,40 +1543,6 @@ pub(crate) fn frame_rect(h: isize) -> Option<Rect> {
         .ok()?;
     }
     Some(to_rect(frame))
-}
-
-fn shell_spawn(cmd: &str) {
-    let Some((prog, args)) = emakiwm_core::cmdline::split_program(cmd) else {
-        tracing::warn!("spawn \"{cmd}\" を解釈できません (引用符が閉じていない等)");
-        return;
-    };
-
-    let prog_w: Vec<u16> = prog.encode_utf16().chain(std::iter::once(0)).collect();
-    let args_w: Vec<u16> = args.encode_utf16().chain(std::iter::once(0)).collect();
-
-    let result = unsafe {
-        ShellExecuteW(
-            None,
-            windows::core::PCWSTR(std::ptr::null()),
-            windows::core::PCWSTR(prog_w.as_ptr()),
-            if args.is_empty() {
-                windows::core::PCWSTR(std::ptr::null())
-            } else {
-                windows::core::PCWSTR(args_w.as_ptr())
-            },
-            windows::core::PCWSTR(std::ptr::null()),
-            SW_SHOWDEFAULT,
-        )
-    };
-
-    if result.0 as isize > 32 {
-        tracing::info!("spawn: {cmd}");
-    } else {
-        tracing::warn!(
-            "spawn \"{cmd}\" failed (ShellExecuteW={})",
-            result.0 as isize
-        );
-    }
 }
 
 /// 設定から入力割当 (キーバインド・ジェスチャ・Alt+ホイール) を取り出す。
